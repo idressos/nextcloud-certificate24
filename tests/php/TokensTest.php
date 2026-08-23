@@ -40,7 +40,7 @@ class TokensTest extends TestCase {
 		parent::setUp();
 
 		$this->timeFactory = $this->createMock(ITimeFactory::class);
-		$urlGenerator = \OC::$server->query(IURLGenerator::class);
+		$urlGenerator = \OC::$server->get(IURLGenerator::class);
 		$logger = $this->createMock(LoggerInterface::class);
 		$config = $this->createMock(Config::class);
 

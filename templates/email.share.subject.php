@@ -2,6 +2,6 @@
 
 use OCP\Defaults;
 
-$defaults = \OC::$server->query(Defaults::class);
+$defaults = \OCP\Server::get(Defaults::class);
 
 print_unescaped($l->t('Signing request on %1$s', [$defaults->getName()]));

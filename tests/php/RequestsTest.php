@@ -34,6 +34,7 @@ use OCP\EventDispatcher\IWebhookCompatibleEvent;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\IDBConnection;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Security\ISecureRandom;
@@ -57,14 +58,14 @@ class RequestsTest extends TestCase {
 		parent::setUp();
 
 		$logger = $this->createMock(LoggerInterface::class);
-		$secureRandom = \OC::$server->query(ISecureRandom::class);
-		$db = \OC::$server->getDatabaseConnection();
+		$secureRandom = \OC::$server->get(ISecureRandom::class);
+		$db = \OC::$server->get(IDBConnection::class);
 		$this->dispatcher = $this->createMock(IEventDispatcher::class);
 		$config = $this->createMock(Config::class);
 
 		if (strpos($this->getName(), 'LastSignature') !== false) {
-			$this->dispatcher = \OC::$server->query(IEventDispatcher::class);
-			$this->manager = \OC::$server->query(Manager::class);
+			$this->dispatcher = \OC::$server->get(IEventDispatcher::class);
+			$this->manager = \OC::$server->get(Manager::class);
 			$this->mails = $this->createMock(Mails::class);
 			$this->manager->setMails($this->mails);
 			$this->root = $this->createMock(IRootFolder::class);

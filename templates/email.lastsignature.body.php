@@ -2,7 +2,7 @@
 
 use OCP\Defaults;
 
-$defaults = \OC::$server->query(Defaults::class);
+$defaults = \OCP\Server::get(Defaults::class);
 
 $file = $_['file'];
 $user = $_['user'];

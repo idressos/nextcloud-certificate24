@@ -35,7 +35,7 @@ class TranslatedTemplateTest extends TestCase {
 	public function setUp(): void {
 		parent::setUp();
 
-		$this->l10nFactory = \OC::$server->query(IFactory::class);
+		$this->l10nFactory = \OC::$server->get(IFactory::class);
 	}
 
 	public function testTranslatedTemplate() {

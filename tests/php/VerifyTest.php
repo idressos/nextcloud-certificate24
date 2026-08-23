@@ -45,8 +45,8 @@ class VerifyTest extends TestCase {
 		parent::setUp();
 
 		$this->timeFactory = $this->createMock(ITimeFactory::class);
-		$db = \OC::$server->query(IDBConnection::class);
-		$mimeTypeLoader = \OC::$server->query(IMimeTypeLoader::class);
+		$db = \OC::$server->get(IDBConnection::class);
+		$mimeTypeLoader = \OC::$server->get(IMimeTypeLoader::class);
 		$logger = $this->createMock(LoggerInterface::class);
 		$config = $this->createMock(Config::class);
 		$requests = $this->createMock(Requests::class);
