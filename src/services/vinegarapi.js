@@ -21,6 +21,9 @@
 import { loadState } from '@nextcloud/initial-state'
 import { getCanonicalLocale } from '@nextcloud/l10n'
 
+// Must be imported before the external bundle is loaded below.
+import './polyfills.js'
+
 let api
 
 const features = [
