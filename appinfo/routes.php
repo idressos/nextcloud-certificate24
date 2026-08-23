@@ -145,6 +145,13 @@ return [
 			'requirements' => $requirements,
 		],
 		[
+			// POST so group ids containing special characters need no encoding.
+			'name' => 'Api#getGroupMembers',
+			'url' => '/api/{apiVersion}/group/members',
+			'verb' => 'POST',
+			'requirements' => $requirements,
+		],
+		[
 			'name' => 'Api#checkAccountSettings',
 			'url' => '/api/{apiVersion}/settings/account/check',
 			'verb' => 'POST',

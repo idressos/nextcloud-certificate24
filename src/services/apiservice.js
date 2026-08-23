@@ -94,6 +94,12 @@ const search = async (search, type) => {
 	})
 }
 
+const getGroupMembers = async (group_id) => {
+	return await axios.post(generateOcsUrl('apps/certificate24/api/v1/group/members'), {
+		group_id,
+	})
+}
+
 const resetSignatureImage = async () => {
 	return await axios.delete(generateUrl('apps/certificate24/settings/signature'))
 }
@@ -145,6 +151,7 @@ export {
 	getSourceUrl,
 	getSignedUrl,
 	search,
+	getGroupMembers,
 	resetSignatureImage,
 	uploadSignatureImage,
 	getMetadata,

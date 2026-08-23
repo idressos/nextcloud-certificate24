@@ -99,12 +99,46 @@
 				<div class="recipient_section">
 					<NcCheckboxRadioSwitch :checked.sync="recipient_type"
 						:disabled="shareLoading"
+						value="group"
+						name="recipient_type"
+						type="radio">
+						{{ t('certificate24', 'Add group') }}
+					</NcCheckboxRadioSwitch>
+					<div v-if="groupSelected" class="search">
+						<NcTextField ref="groupField"
+							v-observe-visibility="groupVisibilityChanged"
+							:disabled="shareLoading || groupExpanding"
+							:value.sync="group"
+							type="text"
+							:placeholder="t('certificate24', 'Search groups')"
+							trailing-button-icon="close"
+							:trailing-button-label="cancelSearchLabel"
+							:show-trailing-button="isSearchingGroup"
+							@trailing-button-click="abortGroupSearch"
+							@input="handleGroupInput">
+							<template #icon>
+								<Magnify :size="16" />
+							</template>
+						</NcTextField>
+						<SearchResults v-if="group !== ''"
+							:search-text="group"
+							:search-results="groupResults"
+							:entries-loading="groupsLoading"
+							:no-results="noGroupResults"
+							:scrollable="true"
+							:selectable="true"
+							@click="addGroup" />
+					</div>
+				</div>
+				<div class="recipient_section">
+					<NcCheckboxRadioSwitch :checked.sync="recipient_type"
+						:disabled="shareLoading"
 						value="email"
 						name="recipient_type"
 						type="radio">
 						{{ t('certificate24', 'Add email address') }}
 					</NcCheckboxRadioSwitch>
-					<div v-if="!userSelected" class="search">
+					<div v-if="emailSelected" class="search">
 						<NcTextField ref="emailField"
 							v-observe-visibility="emailVisibilityChanged"
 							:disabled="shareLoading"
@@ -216,7 +250,7 @@ import { showSuccess, showError } from '@nextcloud/dialogs'
 import { t, n } from '@nextcloud/l10n'
 import { ShareType } from '@nextcloud/sharing'
 
-import { shareFile, search, getMetadata } from '../services/apiservice.js'
+import { shareFile, search, getGroupMembers, getMetadata } from '../services/apiservice.js'
 import getVinegarApi from '../services/vinegarapi.js'
 import SelectorDialogModal from '../components/SelectorDialogModal.vue'
 import SignDialogModal from '../components/SignDialogModal.vue'
@@ -255,6 +289,11 @@ export default {
 			usersLoading: false,
 			user: '',
 			userResults: {},
+			noGroupResults: false,
+			groupsLoading: false,
+			group: '',
+			groupResults: {},
+			groupExpanding: false,
 			noEmailResults: false,
 			emailsLoading: false,
 			email: '',
@@ -280,6 +319,12 @@ export default {
 		userSelected() {
 			return this.recipient_type === 'user'
 		},
+		groupSelected() {
+			return this.recipient_type === 'group'
+		},
+		emailSelected() {
+			return this.recipient_type === 'email'
+		},
 		selfAdded() {
 			const user = getCurrentUser()
 			if (!user) {
@@ -291,6 +336,9 @@ export default {
 		},
 		isSearchingUser() {
 			return this.user !== ''
+		},
+		isSearchingGroup() {
+			return this.group !== ''
 		},
 		isSearchingEmail() {
 			return this.email !== ''
@@ -306,6 +354,8 @@ export default {
 			this.$nextTick(() => {
 				if (newValue === 'user') {
 					this.abortUserSearch()
+				} else if (newValue === 'group') {
+					this.abortGroupSearch()
 				} else if (newValue === 'email') {
 					this.abortEmailSearch()
 				}
@@ -326,6 +376,11 @@ export default {
 			this.usersLoading = false
 			this.user = ''
 			this.userResults = {}
+			this.noGroupResults = false
+			this.groupsLoading = false
+			this.group = ''
+			this.groupResults = {}
+			this.groupExpanding = false
 			this.noEmailResults = false
 			this.emailsLoading = false
 			this.email = ''
@@ -423,6 +478,140 @@ export default {
 		focusUserInput() {
 			if (this.$refs.userField && this.$refs.userField.$el) {
 				this.$refs.userField.$el.focus()
+			}
+		},
+
+		handleGroupInput() {
+			this.clearError()
+			this.noGroupResults = false
+			this.groupsLoading = true
+			this.groupResults = {}
+			this.debounceSearchGroups()
+		},
+
+		abortGroupSearch() {
+			this.noGroupResults = false
+			this.groupsLoading = false
+			this.groupResults = {}
+			this.group = ''
+			this.focusGroupInput()
+		},
+
+		debounceSearchGroups: debounce(function() {
+			this.searchGroups()
+		}, 250),
+
+		async searchGroups() {
+			try {
+				const response = await search(this.group, 'group')
+				this.groupResults = response?.data?.ocs?.data || {}
+				if (Array.isArray(this.groupResults)) {
+					this.groupResults = {}
+				}
+				this.groupsLoading = false
+				const groups = this.groupResults.groups || []
+				const exact = this.groupResults.exact?.groups || []
+				if (!groups.length && !exact.length) {
+					this.noGroupResults = true
+				}
+			} catch (exception) {
+				console.error(exception)
+				this.groupsLoading = false
+				showError(t('certificate24', 'An error occurred while performing the search'))
+			}
+		},
+
+		groupVisibilityChanged(isVisible) {
+			if (isVisible) {
+				this.focusGroupInput()
+			}
+		},
+		focusGroupInput() {
+			if (this.$refs.groupField && this.$refs.groupField.$el) {
+				this.$refs.groupField.$el.focus()
+			}
+		},
+
+		/**
+		 * Groups are not passed to the signing service as such. They are
+		 * expanded into their current members right away, so each member
+		 * becomes a regular recipient that can be assigned signature fields
+		 * and removed individually.
+		 *
+		 * @param {object} item the selected search result
+		 */
+		async addGroup(item) {
+			const groupId = item.value?.shareWith
+			if (!groupId) {
+				return
+			}
+
+			const groupName = item.label || item.name || groupId
+			this.clearError()
+			this.groupExpanding = true
+			try {
+				const response = await getGroupMembers(groupId)
+				const members = response?.data?.ocs?.data?.members || []
+				if (!members.length) {
+					this.renderError(t('certificate24', 'No members of group "{group}" can sign documents.', {
+						group: groupName,
+					}))
+					return
+				}
+
+				let added = 0
+				members.forEach((member) => {
+					const before = this.recipients.length
+					this.addRecipient({
+						type: 'user',
+						value: member.value,
+						display_name: member.display_name,
+						item: {
+							name: member.display_name,
+							label: member.display_name,
+							value: {
+								shareType: ShareType.User,
+								shareWith: member.value,
+							},
+						},
+					})
+					if (this.recipients.length > before) {
+						added++
+					}
+				})
+
+				this.group = ''
+				this.groupResults = {}
+				this.noGroupResults = false
+
+				if (!added) {
+					showSuccess(t('certificate24', 'All members of group "{group}" have already been added.', {
+						group: groupName,
+					}))
+					return
+				}
+
+				showSuccess(n('certificate24',
+					'Added %n member of the group as recipient.',
+					'Added %n members of the group as recipients.',
+					added))
+			} catch (error) {
+				console.error('Could not resolve members of group', groupId, error)
+				const data = error.response?.data?.ocs?.data || {}
+				switch (data.error) {
+				case 'group_too_large':
+					this.renderError(t('certificate24', 'The group "{group}" has too many members to be added.', {
+						group: groupName,
+					}))
+					break
+				case 'unknown_group':
+					this.renderError(t('certificate24', 'Unknown group.'))
+					break
+				default:
+					this.renderError(t('certificate24', 'Error while resolving the members of the group.'))
+				}
+			} finally {
+				this.groupExpanding = false
 			}
 		},
 

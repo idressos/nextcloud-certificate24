@@ -37,6 +37,14 @@
 			:show-user-status="false"
 			:show-user-status-compact="false" />
 
+		<NcAvatar v-if="item.value.shareType === ShareType.Group"
+			:display-name="itemName(item)"
+			:size="44"
+			:is-no-user="true"
+			:disable-menu="true"
+			:show-user-status="false"
+			:show-user-status-compact="false" />
+
 		<div class="row__user-wrapper">
 			<div ref="userName"
 				class="row__user-descriptor">
@@ -104,6 +112,8 @@ export default {
 				return 'icon-user'
 			case ShareType.Email:
 				return 'icon-mail'
+			case ShareType.Group:
+				return 'icon-group'
 			}
 			return ''
 		},

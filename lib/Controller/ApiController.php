@@ -43,6 +43,7 @@ use OCP\AppFramework\OCSController;
 use OCP\Collaboration\Collaborators\ISearch;
 use OCP\Files\IRootFolder;
 use OCP\IConfig;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\Image;
 use OCP\IRequest;
@@ -71,10 +72,14 @@ class ApiController extends OCSController {
 	public const MAX_SIGN_OPTIONS_SIZE = 8 * 1024;
 	public const MAX_IMAGE_SIZE = 1024 * 1024;
 
+	// Safety limit when expanding a group into individual recipients.
+	public const MAX_GROUP_MEMBERS = 100;
+
 	private LoggerInterface $logger;
 	private IAppManager $appManager;
 	private IUserManager $userManager;
 	private IUserSession $userSession;
+	private IGroupManager $groupManager;
 	private IRootFolder $root;
 	private ISearch $search;
 	private IMailer $mailer;
@@ -97,6 +102,7 @@ class ApiController extends OCSController {
 		IAppManager $appManager,
 		IUserManager $userManager,
 		IUserSession $userSession,
+		IGroupManager $groupManager,
 		IRootFolder $root,
 		ISearch $search,
 		IMailer $mailer,
@@ -117,6 +123,7 @@ class ApiController extends OCSController {
 		$this->appManager = $appManager;
 		$this->userManager = $userManager;
 		$this->userSession = $userSession;
+		$this->groupManager = $groupManager;
 		$this->root = $root;
 		$this->search = $search;
 		$this->mailer = $mailer;
@@ -1134,6 +1141,85 @@ class ApiController extends OCSController {
 	}
 
 	/**
+	 * Check if the current user is allowed to pick the given group.
+	 *
+	 * The collaborators search is reused so exactly the same visibility rules
+	 * apply as when the group is selected in the dialog, i.e. group sharing
+	 * being disabled or restricted to own groups is honored.
+	 */
+	private function canShareWithGroup(string $groupId): bool {
+		[$result, ] = $this->search->search($groupId, [IShare::TYPE_GROUP], false, self::MAX_GROUP_MEMBERS, 0);
+		$candidates = array_merge($result['exact']['groups'] ?? [], $result['groups'] ?? []);
+		foreach ($candidates as $entry) {
+			if (($entry['value']['shareType'] ?? null) === IShare::TYPE_GROUP
+				&& ($entry['value']['shareWith'] ?? null) === $groupId) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Return the members of a group that can be used as recipients.
+	 *
+	 * Groups are not sent to the signing service as such, they are expanded
+	 * into their current members by the caller, so each member gets an
+	 * individual signature request.
+	 *
+	 * @NoAdminRequired
+	 *
+	 * @param string $group_id
+	 * @return DataResponse
+	 */
+	public function getGroupMembers(string $group_id = ''): DataResponse {
+		if (!$group_id) {
+			return new DataResponse([
+				'error' => 'unknown_group',
+			], Http::STATUS_NOT_FOUND);
+		}
+
+		if (!$this->canShareWithGroup($group_id)) {
+			return new DataResponse([
+				'error' => 'unknown_group',
+			], Http::STATUS_NOT_FOUND);
+		}
+
+		$group = $this->groupManager->get($group_id);
+		if (!$group) {
+			return new DataResponse([
+				'error' => 'unknown_group',
+			], Http::STATUS_NOT_FOUND);
+		}
+
+		$members = [];
+		foreach ($group->getUsers() as $member) {
+			// Users without access to the app can not sign anything.
+			if (!$this->appManager->isEnabledForUser(Application::APP_ID, $member)) {
+				continue;
+			}
+
+			if (count($members) >= self::MAX_GROUP_MEMBERS) {
+				return new DataResponse([
+					'error' => 'group_too_large',
+				], Http::STATUS_BAD_REQUEST);
+			}
+
+			$members[] = [
+				'type' => 'user',
+				'value' => $member->getUID(),
+				'display_name' => $member->getDisplayName(),
+			];
+		}
+
+		return new DataResponse([
+			'id' => $group->getGID(),
+			'display_name' => $group->getDisplayName(),
+			'members' => $members,
+		]);
+	}
+
+	/**
 	 * @NoAdminRequired
 	 *
 	 * @param string $search
@@ -1147,6 +1233,9 @@ class ApiController extends OCSController {
 				break;
 			case 'email':
 				$shareTypes[] = IShare::TYPE_EMAIL;
+				break;
+			case 'group':
+				$shareTypes[] = IShare::TYPE_GROUP;
 				break;
 		}
 		if (empty($shareTypes)) {

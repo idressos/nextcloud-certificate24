@@ -31,6 +31,16 @@
 			</ul>
 		</template>
 
+		<template v-if="addableGroups.length !== 0">
+			<ul>
+				<ResultItem v-for="item in addableGroups"
+					:key="generateKey(item)"
+					:item="item"
+					:search-text="searchText"
+					@click-item="handleClickItem" />
+			</ul>
+		</template>
+
 		<template v-if="addableEmails.length !== 0">
 			<ul>
 				<ResultItem v-for="item in addableEmails"
@@ -89,6 +99,7 @@ export default {
 	computed: {
 		sourcesWithoutResults() {
 			return !this.addableUsers.length
+				&& !this.addableGroups.length
 				&& !this.addableEmails.length
 		},
 
@@ -96,6 +107,12 @@ export default {
 			const exactUsers = this.searchResults.exact?.users || []
 			const users = this.searchResults.users || []
 			return exactUsers.concat(users)
+		},
+
+		addableGroups() {
+			const exactGroups = this.searchResults.exact?.groups || []
+			const groups = this.searchResults.groups || []
+			return exactGroups.concat(groups)
 		},
 
 		addableEmails() {
@@ -112,7 +129,10 @@ export default {
 		},
 
 		generateKey(item) {
-			return item.shareWithDisplayNameUnique || ''
+			// Groups have no unique display name, fall back to the share type
+			// and id so entries of different types can not collide.
+			return item.shareWithDisplayNameUnique
+				|| (item.value?.shareType + '-' + item.value?.shareWith)
 		},
 	},
 }
