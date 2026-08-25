@@ -195,6 +195,28 @@ export default {
 	methods: {
 		t,
 
+		showUploadError(error) {
+			console.error('Could not upload signature image', error)
+			switch (error.response?.status) {
+			case 413:
+				showError(t('certificate24', 'The uploaded image is too large.'))
+				break
+			default:
+				showError(t('certificate24', 'Error while uploading signature image.'))
+			}
+		},
+
+		scrollToTop() {
+			// The id of the scrolling container changed between Nextcloud
+			// versions, so fall back to the generic class if it's not found.
+			const container = document.getElementById('app-content')
+				|| document.getElementById('app-content-vue')
+				|| document.querySelector('.app-content')
+			if (container) {
+				container.scrollTop = 0
+			}
+		},
+
 		updateFiles(event) {
 			this.hasFile = !!event.target.files.length
 		},
@@ -231,24 +253,19 @@ export default {
 			this.loading = true
 			try {
 				await uploadSignatureImage(file)
-				showSuccess(t('certificate24', 'Signature image uploaded.'))
-				this.ts = (new Date()).getTime()
-				this.settings['has-signature-image'] = true
-				this.$refs.image.value = ''
-				this.hasFile = false
-				document.getElementById('app-content').scrollTop = 0
 			} catch (error) {
-				console.error('Could not upload signature image', error)
-				switch (error.response?.status) {
-				case 413:
-					showError(t('certificate24', 'The uploaded image is too large.'))
-					break
-				default:
-					showError(t('certificate24', 'Error while uploading signature image.'))
-				}
+				this.showUploadError(error)
+				return
 			} finally {
 				this.loading = false
 			}
+
+			showSuccess(t('certificate24', 'Signature image uploaded.'))
+			this.ts = (new Date()).getTime()
+			this.settings['has-signature-image'] = true
+			this.$refs.image.value = ''
+			this.hasFile = false
+			this.scrollToTop()
 		},
 
 		updateDrawImage(image) {
@@ -264,23 +281,18 @@ export default {
 			this.loading = true
 			try {
 				await uploadSignatureImage(this.drawImage)
-				showSuccess(t('certificate24', 'Signature image uploaded.'))
-				this.ts = (new Date()).getTime()
-				this.settings['has-signature-image'] = true
-				this.clearDrawImage()
-				document.getElementById('app-content').scrollTop = 0
 			} catch (error) {
-				console.error('Could not upload signature image', error)
-				switch (error.response?.status) {
-				case 413:
-					showError(t('certificate24', 'The uploaded image is too large.'))
-					break
-				default:
-					showError(t('certificate24', 'Error while uploading signature image.'))
-				}
+				this.showUploadError(error)
+				return
 			} finally {
 				this.loading = false
 			}
+
+			showSuccess(t('certificate24', 'Signature image uploaded.'))
+			this.ts = (new Date()).getTime()
+			this.settings['has-signature-image'] = true
+			this.clearDrawImage()
+			this.scrollToTop()
 		},
 
 		renderTextSignature() {
@@ -326,24 +338,23 @@ export default {
 				const blob = await new Promise((resolve) => {
 					canvas.toBlob(resolve, 'image/png')
 				})
-				await uploadSignatureImage(blob)
-				showSuccess(t('certificate24', 'Signature image uploaded.'))
-				this.ts = (new Date()).getTime()
-				this.settings['has-signature-image'] = true
-				this.textValue = ''
-				document.getElementById('app-content').scrollTop = 0
-			} catch (error) {
-				console.error('Could not upload signature image', error)
-				switch (error.response?.status) {
-				case 413:
-					showError(t('certificate24', 'The uploaded image is too large.'))
-					break
-				default:
-					showError(t('certificate24', 'Error while uploading signature image.'))
+				if (!blob) {
+					throw new Error('Could not render signature text to an image')
 				}
+
+				await uploadSignatureImage(blob)
+			} catch (error) {
+				this.showUploadError(error)
+				return
 			} finally {
 				this.loading = false
 			}
+
+			showSuccess(t('certificate24', 'Signature image uploaded.'))
+			this.ts = (new Date()).getTime()
+			this.settings['has-signature-image'] = true
+			this.textValue = ''
+			this.scrollToTop()
 		},
 
 		resetImage() {
