@@ -36,6 +36,7 @@ use OCP\Notification\AlreadyProcessedException;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Notification\INotification;
 use OCP\Notification\INotifier;
+use OCP\Notification\UnknownNotificationException;
 use OCP\RichObjectStrings\Definitions;
 
 class Notifier implements INotifier {
@@ -81,6 +82,21 @@ class Notifier implements INotifier {
 	}
 
 	/**
+	 * Returns the exception to throw for notifications this app doesn't know about.
+	 *
+	 * Nextcloud 30 and newer expect an "UnknownNotificationException" and log a
+	 * deprecation warning for any other "\InvalidArgumentException", while
+	 * older versions don't have that class yet.
+	 */
+	protected function unknownNotification(string $message): \InvalidArgumentException {
+		if (class_exists(UnknownNotificationException::class)) {
+			return new UnknownNotificationException($message);
+		}
+
+		return new \InvalidArgumentException($message);
+	}
+
+	/**
 	 * @param INotification $notification
 	 * @param string $languageCode The code of the language that should be used to prepare the notification
 	 * @return INotification
@@ -89,7 +105,7 @@ class Notifier implements INotifier {
 	 */
 	public function prepare(INotification $notification, string $languageCode): INotification {
 		if ($notification->getApp() !== Application::APP_ID) {
-			throw new \InvalidArgumentException('Incorrect app');
+			throw $this->unknownNotification('Incorrect app');
 		}
 
 		$userId = $notification->getUser();
@@ -111,7 +127,7 @@ class Notifier implements INotifier {
 		}
 
 		$this->notificationManager->markProcessed($notification);
-		throw new \InvalidArgumentException('Unknown subject');
+		throw $this->unknownNotification('Unknown subject');
 	}
 
 	/**
