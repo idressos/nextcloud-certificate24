@@ -50,7 +50,7 @@ class Share extends Base {
 			$result = $this->parseShare($event, $l);
 			$this->setSubjects($event, $result['subject'], $result['params']);
 		} else {
-			throw new \InvalidArgumentException('Wrong subject');
+			throw $this->unknownActivity('Wrong subject');
 		}
 
 		return $event;

@@ -25,6 +25,7 @@ declare(strict_types=1);
 namespace OCA\Certificate24\Activity\Provider;
 
 use OCA\Certificate24\AppInfo\Application;
+use OCP\Activity\Exceptions\UnknownActivityException;
 use OCP\Activity\IEvent;
 use OCP\Activity\IManager;
 use OCP\Activity\IProvider;
@@ -50,18 +51,33 @@ abstract class Base implements IProvider {
 	}
 
 	/**
+	 * Returns the exception to throw for events this app doesn't know about.
+	 *
+	 * Nextcloud 30 and newer expect an "UnknownActivityException" and log a
+	 * deprecation warning for any other "\InvalidArgumentException", while
+	 * older versions don't have that class yet.
+	 */
+	protected function unknownActivity(string $message): \InvalidArgumentException {
+		if (class_exists(UnknownActivityException::class)) {
+			return new UnknownActivityException($message);
+		}
+
+		return new \InvalidArgumentException($message);
+	}
+
+	/**
 	 * @param IEvent $event
 	 * @return IEvent
 	 * @throws \InvalidArgumentException
 	 */
 	public function preParse(IEvent $event): IEvent {
 		if ($event->getApp() !== Application::APP_ID) {
-			throw new \InvalidArgumentException('Wrong app');
+			throw $this->unknownActivity('Wrong app');
 		}
 
 		$user = $this->userManager->get($event->getAffectedUser());
 		if (!$user instanceof IUser) {
-			throw new \InvalidArgumentException('User can not use app');
+			throw $this->unknownActivity('User can not use app');
 		}
 
 		if ($this->activityManager->getRequirePNG()) {
